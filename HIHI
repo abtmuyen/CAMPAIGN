@@ -1,0 +1,573 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Campaign Quality Dashboard — Dữ liệu thực tế</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17; --surface: #111827; --surface2: #1a2235; --border: #1e2d45;
+    --accent: #00d4ff; --accent2: #7c3aed; --accent3: #10b981; --accent4: #f59e0b; --accent5: #ef4444;
+    --text: #e2e8f0; --text2: #94a3b8; --text3: #64748b;
+    --good: #10b981; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'IBM Plex Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; overflow-x:hidden; }
+  body::before {
+    content:''; position:fixed; inset:0;
+    background-image: linear-gradient(rgba(0,212,255,0.03) 1px,transparent 1px), linear-gradient(90deg,rgba(0,212,255,0.03) 1px,transparent 1px);
+    background-size:40px 40px; pointer-events:none; z-index:0;
+  }
+  .container { max-width:1440px; margin:0 auto; padding:0 24px 40px; position:relative; z-index:1; }
+  header {
+    padding:32px 0 24px; border-bottom:1px solid var(--border); margin-bottom:28px;
+    display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:16px;
+  }
+  .header-badge {
+    font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--accent);
+    letter-spacing:3px; text-transform:uppercase; margin-bottom:8px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .header-badge::before {
+    content:''; width:6px; height:6px; background:var(--accent); border-radius:50%;
+    animation:pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.8)} }
+  h1 { font-size:clamp(22px,3vw,36px); font-weight:700; letter-spacing:-0.5px; color:var(--text); line-height:1.1; }
+  h1 span { color:var(--accent); }
+  .header-meta { font-size:13px; color:var(--text3); margin-top:6px; font-family:'IBM Plex Mono',monospace; }
+  .data-range {
+    background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    padding:12px 20px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--text2); text-align:right;
+  }
+  .data-range strong { color:var(--accent); display:block; font-size:13px; margin-bottom:2px; }
+  .section-label {
+    font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:3px; color:var(--accent);
+    text-transform:uppercase; margin-bottom:16px; display:flex; align-items:center; gap:12px;
+  }
+  .section-label::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,var(--border) 0%,transparent 100%); }
+  .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; margin-bottom:32px; }
+  .kpi-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:20px; position:relative; overflow:hidden; transition:border-color 0.2s,transform 0.2s;
+  }
+  .kpi-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+  .kpi-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,var(--accent),transparent); }
+  .kpi-card.green::before { background:linear-gradient(90deg,var(--good),transparent); }
+  .kpi-card.purple::before { background:linear-gradient(90deg,var(--accent2),transparent); }
+  .kpi-card.amber::before { background:linear-gradient(90deg,var(--warn),transparent); }
+  .kpi-card.red::before { background:linear-gradient(90deg,var(--bad),transparent); }
+  .kpi-label { font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:1px; margin-bottom:10px; font-family:'IBM Plex Mono',monospace; }
+  .kpi-value { font-size:clamp(22px,2.5vw,32px); font-weight:700; color:var(--text); line-height:1; margin-bottom:6px; }
+  .kpi-sub { font-size:12px; color:var(--text3); }
+  .kpi-badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-family:'IBM Plex Mono',monospace; margin-top:6px; }
+  .kpi-badge.up { background:rgba(16,185,129,0.15); color:var(--good); }
+  .chart-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:24px; }
+  .chart-grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; margin-bottom:24px; }
+  .chart-full { margin-bottom:24px; }
+  @media(max-width:900px){ .chart-grid-2,.chart-grid-3{ grid-template-columns:1fr; } }
+  .chart-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; position:relative; }
+  .chart-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; flex-wrap:wrap; gap:8px; }
+  .chart-title { font-size:14px; font-weight:600; color:var(--text); letter-spacing:-0.2px; }
+  .chart-desc { font-size:11px; color:var(--text3); margin-bottom:18px; line-height:1.5; max-width:600px; font-style:italic; }
+  .chart-tag { font-family:'IBM Plex Mono',monospace; font-size:10px; padding:3px 8px; border-radius:4px; background:rgba(0,212,255,0.1); color:var(--accent); border:1px solid rgba(0,212,255,0.2); }
+  canvas { max-height:280px; }
+  .scatter-canvas { max-height:340px !important; }
+  .tab-bar { display:flex; gap:4px; margin-bottom:16px; border-bottom:1px solid var(--border); }
+  .tab-btn { font-family:'IBM Plex Mono',monospace; font-size:11px; padding:8px 16px; border:none; background:none; color:var(--text3); cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; transition:all 0.2s; letter-spacing:0.5px; text-transform:uppercase; }
+  .tab-btn.active { color:var(--accent); border-bottom-color:var(--accent); }
+  .tab-btn:hover:not(.active) { color:var(--text2); }
+  .data-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .data-table th { font-family:'IBM Plex Mono',monospace; font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--text3); padding:10px 12px; text-align:left; border-bottom:1px solid var(--border); }
+  .data-table td { padding:10px 12px; border-bottom:1px solid rgba(30,45,69,0.5); color:var(--text2); font-family:'IBM Plex Mono',monospace; }
+  .data-table tr:hover td { background:rgba(0,212,255,0.03); }
+  .data-table .rank { color:var(--text3); width:30px; }
+  .data-table .camp-id { color:var(--accent); font-weight:600; }
+  .data-table .highlight { color:var(--text); font-weight:600; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:20px; font-size:10px; font-family:'IBM Plex Mono',monospace; }
+  .pill-green { background:rgba(16,185,129,0.15); color:#10b981; }
+  .pill-amber { background:rgba(245,158,11,0.15); color:#f59e0b; }
+  .pill-red   { background:rgba(239,68,68,0.15);  color:#ef4444; }
+  .insight-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:28px; }
+  .insight-box { background:var(--surface2); border-left:3px solid var(--accent); border-radius:0 8px 8px 0; padding:14px 16px; }
+  .insight-box.green { border-left-color:var(--good); }
+  .insight-box.amber { border-left-color:var(--warn); }
+  .insight-box.purple { border-left-color:var(--accent2); }
+  .insight-title { font-size:11px; font-weight:600; color:var(--text3); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; font-family:'IBM Plex Mono',monospace; }
+  .insight-text { font-size:12px; color:var(--text2); line-height:1.5; }
+  .insight-text strong { color:var(--text); }
+  footer { border-top:1px solid var(--border); padding-top:20px; margin-top:20px; font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text3); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <div class="header-left">
+    <div class="header-badge">Live Analytics System</div>
+    <h1>Campaign <span>Quality</span> Dashboard</h1>
+    <div class="header-meta">// Đánh giá hiệu quả chiến dịch đa chiều — NPU · GMV · Retention · User Quality</div>
+  </div>
+  <div class="data-range">
+    <strong>Khoảng thời gian dữ liệu</strong>
+    Jun 2022 — Dec 2022
+    <br>271,782 giao dịch · 33,643 users
+  </div>
+</header>
+
+<!-- KPI -->
+<div class="section-label">02 // Tổng quan — KPI toàn hệ thống</div>
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Tổng NPU</div>
+    <div class="kpi-value">33,643</div>
+    <div class="kpi-sub">New Paying Users</div>
+    <span class="kpi-badge up">↑ 7 tháng</span>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label">Tổng GMV</div>
+    <div class="kpi-value">56.1B</div>
+    <div class="kpi-sub">VND — giao dịch thành công</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">NPU từ Campaign</div>
+    <div class="kpi-value">33,622</div>
+    <div class="kpi-sub">~99.9% có campaign</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Tỷ lệ Retention</div>
+    <div class="kpi-value">77.0%</div>
+    <div class="kpi-sub">NPU có ≥2 giao dịch</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Số Campaign</div>
+    <div class="kpi-value">1,033</div>
+    <div class="kpi-sub">Campaign trong kỳ</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Tổng Discount</div>
+    <div class="kpi-value">2.09B</div>
+    <div class="kpi-sub">VND chi phí khuyến mãi</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Avg GMV / User</div>
+    <div class="kpi-value">1.67M</div>
+    <div class="kpi-sub">VND trung bình mỗi user</div>
+  </div>
+</div>
+
+<!-- INSIGHT -->
+<div class="insight-row">
+  <div class="insight-box green">
+    <div class="insight-title">Top Campaign giữ chân tốt nhất</div>
+    <div class="insight-text"><strong>Campaign #8934 & #8935</strong> có retention >87%, ROI cao, chi phí discount hợp lý. Nên nhân rộng mô hình này.</div>
+  </div>
+  <div class="insight-box amber">
+    <div class="insight-title">Cảnh báo chi phí cao</div>
+    <div class="insight-text"><strong>Campaign #9037, #10249, #8248</strong> có discount/NPU vượt 50K VND nhưng retention thấp (<60%). Cần xem xét lại ngân sách.</div>
+  </div>
+  <div class="insight-box purple">
+    <div class="insight-title">Danh mục dẫn đầu</div>
+    <div class="insight-text"><strong>Obligation Payment</strong> chiếm 17.9B GMV. <strong>Access Service</strong> có NPU cao nhất (19,756 users) — đây là 2 danh mục cốt lõi.</div>
+  </div>
+</div>
+
+<!-- MONTHLY CHART -->
+<div class="section-label">03 // Xu hướng theo tháng</div>
+<div class="chart-full">
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">GMV · NPU · Giao dịch theo tháng</div>
+        <div class="chart-desc">GMV tăng liên tục từ 3.8B (T6) lên đỉnh 11B (T11) rồi giảm nhẹ T12. NPU tăng đều qua các tháng cho thấy hệ thống đang thu hút tốt.</div>
+      </div>
+      <span class="chart-tag">Jun–Dec 2022</span>
+    </div>
+    <canvas id="monthlyChart"></canvas>
+  </div>
+</div>
+
+<!-- CAMPAIGN COMPARE + SCATTER -->
+<div class="section-label">04 // Phân tích Campaign</div>
+<div class="chart-grid-2">
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Top 10 Campaign — NPU & Retention Rate</div>
+        <div class="chart-desc">Màu bar = mức retention: xanh lá ≥85%, vàng ≥70%, đỏ &lt;70%.</div>
+      </div>
+      <span class="chart-tag">Top 10 by NPU</span>
+    </div>
+    <canvas id="campCompareChart"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Bubble Chart — Retention vs GMV/User</div>
+        <div class="chart-desc">Kích thước bong bóng = số NPU. Góc trên phải = campaign lý tưởng nhất.</div>
+      </div>
+      <span class="chart-tag">Top 20 campaigns</span>
+    </div>
+    <canvas id="scatterChart" class="scatter-canvas"></canvas>
+  </div>
+</div>
+
+<!-- GMV/USER + DISCOUNT/NPU -->
+<div class="chart-grid-2">
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">GMV trung bình / User (nghìn VND)</div>
+        <div class="chart-desc">Xanh lá = GMV/user &gt;300K, xanh dương = 50–300K, xám &lt;50K.</div>
+      </div>
+    </div>
+    <canvas id="gmvPerUserChart"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Discount / NPU (nghìn VND)</div>
+        <div class="chart-desc">Đỏ = &gt;50K/user (tốn kém), vàng = 20–50K, xanh = &lt;20K (hiệu quả).</div>
+      </div>
+    </div>
+    <canvas id="discountPerNpuChart"></canvas>
+  </div>
+</div>
+
+<!-- USECASE -->
+<div class="section-label">05 // Phân tích theo danh mục dịch vụ (Merchant)</div>
+<div class="chart-grid-2">
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Giao dịch & NPU theo danh mục</div>
+      <div class="chart-desc">Obligation Payment và Access Service chiếm phần lớn volume giao dịch.</div>
+    </div>
+    <canvas id="usecaseTxChart"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">GMV theo danh mục (tỷ VND)</div>
+      <div class="chart-desc">Obligation Payment đóng góp GMV lớn nhất dù số lượng giao dịch tương đương Access Service.</div>
+    </div>
+    <canvas id="usecaseGmvChart"></canvas>
+  </div>
+</div>
+
+<!-- AGE + GENDER + PLATFORM -->
+<div class="section-label">06 // Phân tích người dùng</div>
+<div class="chart-grid-3">
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Phân bố tuổi tài khoản</div>
+      <div class="chart-desc">Phần lớn user có tài khoản &gt;1 năm — đây là user trung thành, không phải user mới.</div>
+    </div>
+    <canvas id="ageDistChart"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Giới tính theo Top 8 Campaign</div>
+      <div class="chart-desc">Campaign #8386 và #8932 thu hút nhiều nam hơn. #8248 và #10249 nghiêng về nữ.</div>
+    </div>
+    <canvas id="genderChart"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Platform phân bổ giao dịch</div>
+      <div class="chart-desc">Platform 3 chiếm ưu thế tuyệt đối với 50%+ tổng giao dịch.</div>
+    </div>
+    <canvas id="platformChart"></canvas>
+  </div>
+</div>
+
+<!-- TABLE -->
+<div class="section-label">07 // Bảng chi tiết Campaign</div>
+<div class="chart-card chart-full">
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="sortTable('npu',this)">Sắp theo NPU</button>
+    <button class="tab-btn" onclick="sortTable('retention',this)">Sắp theo Retention</button>
+    <button class="tab-btn" onclick="sortTable('gmv',this)">Sắp theo GMV/User</button>
+  </div>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>#</th><th>Campaign ID</th><th>NPU</th><th>Giao dịch</th>
+        <th>Retention</th><th>GMV/User (VND)</th><th>Discount/NPU (VND)</th><th>Đánh giá</th>
+      </tr>
+    </thead>
+    <tbody id="campTableBody"></tbody>
+  </table>
+</div>
+
+<footer>
+  <span>Campaign Quality Dashboard · Dữ liệu thực tế Jun–Dec 2022</span>
+  <span>271,782 giao dịch · 33,643 NPU · 1,033 campaigns · Nguồn: df_success + merchant_info + user_info</span>
+</footer>
+</div>
+
+<script>
+const monthlyData = [
+  {month:'T6/22', total_tx:23855, npu:7915, gmv_b:3.82},
+  {month:'T7/22', total_tx:33139, npu:8543, gmv_b:6.17},
+  {month:'T8/22', total_tx:39271, npu:9940, gmv_b:7.19},
+  {month:'T9/22', total_tx:41220, npu:11784, gmv_b:8.04},
+  {month:'T10/22',total_tx:45947, npu:12774, gmv_b:10.42},
+  {month:'T11/22',total_tx:45141, npu:12986, gmv_b:10.98},
+  {month:'T12/22',total_tx:43209, npu:13201, gmv_b:9.46},
+];
+
+const campData = [
+  {id:'8932', npu:4773, retention:23.0,  gmv_per_user:28631,   discount_per_npu:10136, tx:4838},
+  {id:'7421', npu:2860, retention:53.15, gmv_per_user:45537,   discount_per_npu:10052, tx:2875},
+  {id:'8386', npu:2704, retention:29.07, gmv_per_user:23558,   discount_per_npu:9087,  tx:2730},
+  {id:'8300', npu:2558, retention:50.9,  gmv_per_user:639336,  discount_per_npu:30047, tx:2562},
+  {id:'8202', npu:2530, retention:52.25, gmv_per_user:12296,   discount_per_npu:9153,  tx:2573},
+  {id:'7422', npu:2309, retention:77.31, gmv_per_user:20846,   discount_per_npu:5026,  tx:2321},
+  {id:'10249',npu:1803, retention:18.41, gmv_per_user:623700,  discount_per_npu:50000, tx:1803},
+  {id:'8248', npu:1656, retention:12.8,  gmv_per_user:559336,  discount_per_npu:50362, tx:1668},
+  {id:'7424', npu:1620, retention:73.21, gmv_per_user:395849,  discount_per_npu:35000, tx:1620},
+  {id:'8934', npu:1394, retention:87.23, gmv_per_user:311052,  discount_per_npu:35000, tx:1394},
+  {id:'8927', npu:1385, retention:45.78, gmv_per_user:46611,   discount_per_npu:5072,  tx:1405},
+  {id:'7289', npu:1370, retention:72.19, gmv_per_user:3762,    discount_per_npu:1406,  tx:1945},
+  {id:'7623', npu:1338, retention:40.88, gmv_per_user:72263,   discount_per_npu:10135, tx:1356},
+  {id:'8589', npu:1331, retention:12.7,  gmv_per_user:682273,  discount_per_npu:50075, tx:1333},
+  {id:'9139', npu:1168, retention:77.91, gmv_per_user:12639,   discount_per_npu:5013,  tx:1171},
+  {id:'8935', npu:1134, retention:96.38, gmv_per_user:113596,  discount_per_npu:20035, tx:1136},
+  {id:'9037', npu:1079, retention:37.35, gmv_per_user:490791,  discount_per_npu:100000,tx:1079},
+  {id:'7425', npu:1064, retention:93.8,  gmv_per_user:122134,  discount_per_npu:20188, tx:1074},
+  {id:'7817', npu:1027, retention:39.44, gmv_per_user:23057,   discount_per_npu:10088, tx:1036},
+  {id:'7426', npu:978,  retention:97.44, gmv_per_user:139541,  discount_per_npu:20020, tx:979},
+];
+
+const usecaseData = [
+  {cat:'Obligation Payment', tx:39821, npu:16384, gmv:17.906},
+  {cat:'Access Service',     tx:38597, npu:19756, gmv:1.211},
+  {cat:'Goods Transaction',  tx:12445, npu:6478,  gmv:2.038},
+  {cat:'Interactive Service',tx:3113,  npu:2387,  gmv:0.418},
+  {cat:'Unknown Group',      tx:2996,  npu:2126,  gmv:0.55},
+  {cat:'Daily Consumption',  tx:2207,  npu:1361,  gmv:0.149},
+  {cat:'OnDemand Service',   tx:1842,  npu:1327,  gmv:0.145},
+];
+
+const ageData = [
+  {bucket:'Same day',    count:6278},
+  {bucket:'1-7 ngày',   count:1617},
+  {bucket:'1-4 tuần',   count:1172},
+  {bucket:'1-3 tháng',  count:1474},
+  {bucket:'3-12 tháng', count:4744},
+  {bucket:'>1 năm',     count:18358},
+];
+
+const genderData = {
+  camps:['8932','7421','8386','8300','8202','7422','10249','8248'],
+  female:[1168, 810,  1051, 696,  813,  592,  694,  941],
+  male:  [1539, 963,  1410, 536,  981,  752,  484,  614],
+  unknown:[2066,1087,  243, 1326, 736,  965,  625,  101],
+};
+
+const platformData = [
+  {name:'Platform 1', tx:73392},
+  {name:'Platform 2', tx:60101},
+  {name:'Platform 3', tx:137577},
+  {name:'Unknown',    tx:712},
+];
+
+const C = { accent:'#00d4ff', accent2:'#7c3aed', accent3:'#10b981', accent4:'#f59e0b', accent5:'#ef4444', text2:'#94a3b8', grid:'rgba(30,45,69,0.8)' };
+
+const defOpts = {
+  responsive:true, maintainAspectRatio:true,
+  plugins: {
+    legend:{ labels:{ color:C.text2, font:{family:'IBM Plex Mono',size:11}, boxWidth:10, padding:16 } },
+    tooltip:{ backgroundColor:'#111827', borderColor:'#1e2d45', borderWidth:1, titleColor:'#e2e8f0', bodyColor:'#94a3b8', titleFont:{family:'IBM Plex Mono',size:12}, bodyFont:{family:'IBM Plex Sans',size:12} }
+  },
+  scales:{ x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}}, y:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}} }
+};
+
+// 1. MONTHLY
+new Chart(document.getElementById('monthlyChart'),{
+  type:'bar',
+  data:{
+    labels:monthlyData.map(d=>d.month),
+    datasets:[
+      {label:'GMV (Tỷ VND)',data:monthlyData.map(d=>d.gmv_b),backgroundColor:'rgba(0,212,255,0.25)',borderColor:C.accent,borderWidth:2,borderRadius:4,yAxisID:'y',order:2},
+      {label:'NPU Count',data:monthlyData.map(d=>d.npu),backgroundColor:'rgba(124,58,237,0.3)',borderColor:C.accent2,borderWidth:2,borderRadius:4,yAxisID:'y1',order:3},
+      {label:'Giao dịch',data:monthlyData.map(d=>d.total_tx),type:'line',borderColor:C.accent3,backgroundColor:'transparent',pointBackgroundColor:C.accent3,pointRadius:4,borderWidth:2,tension:0.4,yAxisID:'y1',order:1}
+    ]
+  },
+  options:{
+    ...defOpts,
+    scales:{
+      x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:11}},grid:{color:C.grid}},
+      y:{position:'left',title:{display:true,text:'GMV (Tỷ VND)',color:C.accent,font:{size:11}},ticks:{color:C.accent,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}},
+      y1:{position:'right',title:{display:true,text:'NPU / Giao dịch',color:C.accent2,font:{size:11}},ticks:{color:C.accent2,font:{family:'IBM Plex Mono',size:10}},grid:{display:false}},
+    }
+  }
+});
+
+// 2. CAMPAIGN COMPARE
+const top10 = campData.slice(0,10);
+new Chart(document.getElementById('campCompareChart'),{
+  type:'bar',
+  data:{
+    labels:top10.map(d=>'#'+d.id),
+    datasets:[
+      {label:'NPU Count',data:top10.map(d=>d.npu),backgroundColor:top10.map(d=>d.retention>=85?'rgba(16,185,129,0.4)':d.retention>=70?'rgba(245,158,11,0.4)':'rgba(239,68,68,0.4)'),borderColor:top10.map(d=>d.retention>=85?'#10b981':d.retention>=70?'#f59e0b':'#ef4444'),borderWidth:2,borderRadius:4,yAxisID:'y',order:2},
+      {label:'Retention Rate (%)',data:top10.map(d=>d.retention),type:'line',borderColor:C.accent,backgroundColor:'rgba(0,212,255,0.1)',fill:true,pointBackgroundColor:C.accent,pointRadius:5,borderWidth:2.5,tension:0.3,yAxisID:'y1',order:1}
+    ]
+  },
+  options:{
+    ...defOpts,
+    plugins:{...defOpts.plugins,legend:{...defOpts.plugins.legend,position:'top'}},
+    scales:{
+      x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:11}},grid:{color:C.grid}},
+      y:{position:'left',title:{display:true,text:'NPU',color:C.text2,font:{size:11}},ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}},
+      y1:{position:'right',title:{display:true,text:'Retention %',color:C.accent,font:{size:11}},ticks:{color:C.accent,font:{family:'IBM Plex Mono',size:10},callback:v=>v+'%'},grid:{display:false},min:0,max:100},
+    }
+  }
+});
+
+// 3. GMV/USER
+new Chart(document.getElementById('gmvPerUserChart'),{
+  type:'bar',
+  data:{
+    labels:top10.map(d=>'#'+d.id),
+    datasets:[{label:'GMV/User (nghìn VND)',data:top10.map(d=>Math.round(d.gmv_per_user/1000)),backgroundColor:top10.map(d=>d.gmv_per_user>300000?'rgba(16,185,129,0.5)':d.gmv_per_user>50000?'rgba(0,212,255,0.4)':'rgba(100,116,139,0.4)'),borderColor:top10.map(d=>d.gmv_per_user>300000?'#10b981':d.gmv_per_user>50000?'#00d4ff':'#64748b'),borderWidth:2,borderRadius:4}]
+  },
+  options:{...defOpts,indexAxis:'y',scales:{x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10},callback:v=>v+'K'},grid:{color:C.grid}},y:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}}}}
+});
+
+// 4. DISCOUNT/NPU
+new Chart(document.getElementById('discountPerNpuChart'),{
+  type:'bar',
+  data:{
+    labels:top10.map(d=>'#'+d.id),
+    datasets:[{label:'Discount/NPU (nghìn VND)',data:top10.map(d=>Math.round(d.discount_per_npu/1000)),backgroundColor:top10.map(d=>d.discount_per_npu>50000?'rgba(239,68,68,0.4)':d.discount_per_npu>20000?'rgba(245,158,11,0.4)':'rgba(16,185,129,0.4)'),borderColor:top10.map(d=>d.discount_per_npu>50000?'#ef4444':d.discount_per_npu>20000?'#f59e0b':'#10b981'),borderWidth:2,borderRadius:4}]
+  },
+  options:{...defOpts,indexAxis:'y',scales:{x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10},callback:v=>v+'K'},grid:{color:C.grid}},y:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}}}}
+});
+
+// 5. BUBBLE/SCATTER
+const bubbleColors=['#00d4ff','#10b981','#f59e0b','#7c3aed','#ef4444','#06b6d4','#8b5cf6','#34d399','#fbbf24','#f87171','#22d3ee','#a78bfa','#6ee7b7','#fcd34d','#fca5a5','#67e8f9','#c4b5fd','#86efac','#fde68a','#fecaca'];
+new Chart(document.getElementById('scatterChart'),{
+  type:'bubble',
+  data:{
+    datasets:campData.map((d,i)=>({
+      label:'Camp #'+d.id,
+      data:[{x:Math.min(d.retention,100), y:d.gmv_per_user/1000, r:Math.max(5,Math.sqrt(d.npu)/3.5)}],
+      backgroundColor:bubbleColors[i%bubbleColors.length]+'55',
+      borderColor:bubbleColors[i%bubbleColors.length],
+      borderWidth:2,
+    }))
+  },
+  options:{
+    responsive:true,maintainAspectRatio:true,
+    plugins:{
+      legend:{display:false},
+      tooltip:{...defOpts.plugins.tooltip,callbacks:{label:(ctx)=>{const c=campData[ctx.datasetIndex];return[`Campaign #${c.id}`,`Retention: ${c.retention.toFixed(1)}%`,`GMV/User: ${(c.gmv_per_user/1000).toFixed(0)}K VND`,`NPU: ${c.npu.toLocaleString()}`];}}}
+    },
+    scales:{
+      x:{title:{display:true,text:'Retention Rate (%)',color:C.text2,font:{size:12}},ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10},callback:v=>v+'%'},grid:{color:C.grid},min:0,max:105},
+      y:{title:{display:true,text:'GMV/User (nghìn VND)',color:C.text2,font:{size:12}},ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10},callback:v=>v+'K'},grid:{color:C.grid}}
+    }
+  }
+});
+
+// 6. USECASE TX
+new Chart(document.getElementById('usecaseTxChart'),{
+  type:'bar',
+  data:{
+    labels:usecaseData.map(d=>d.cat),
+    datasets:[
+      {label:'Giao dịch',data:usecaseData.map(d=>d.tx),backgroundColor:'rgba(0,212,255,0.3)',borderColor:C.accent,borderWidth:2,borderRadius:3},
+      {label:'NPU',data:usecaseData.map(d=>d.npu),backgroundColor:'rgba(16,185,129,0.3)',borderColor:C.accent3,borderWidth:2,borderRadius:3}
+    ]
+  },
+  options:{...defOpts,indexAxis:'y',scales:{x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}},y:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:9}},grid:{color:C.grid}}}}
+});
+
+// 7. GMV DONUT
+new Chart(document.getElementById('usecaseGmvChart'),{
+  type:'doughnut',
+  data:{
+    labels:usecaseData.map(d=>d.cat),
+    datasets:[{data:usecaseData.map(d=>d.gmv),backgroundColor:['#00d4ff55','#10b98155','#f59e0b55','#7c3aed55','#ef444455','#06b6d455','#8b5cf655'],borderColor:['#00d4ff','#10b981','#f59e0b','#7c3aed','#ef4444','#06b6d4','#8b5cf6'],borderWidth:2}]
+  },
+  options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'right',labels:{color:C.text2,font:{family:'IBM Plex Mono',size:10},boxWidth:10,padding:8}},tooltip:{...defOpts.plugins.tooltip,callbacks:{label:ctx=>` ${ctx.label}: ${ctx.raw.toFixed(2)}B VND`}}}}
+});
+
+// 8. AGE DIST
+new Chart(document.getElementById('ageDistChart'),{
+  type:'bar',
+  data:{
+    labels:ageData.map(d=>d.bucket),
+    datasets:[{label:'NPU Count',data:ageData.map(d=>d.count),backgroundColor:['rgba(16,185,129,0.5)','rgba(0,212,255,0.4)','rgba(0,212,255,0.3)','rgba(245,158,11,0.4)','rgba(124,58,237,0.4)','rgba(239,68,68,0.4)'],borderColor:['#10b981','#00d4ff','#00d4ff','#f59e0b','#7c3aed','#ef4444'],borderWidth:2,borderRadius:4}]
+  },
+  options:{...defOpts,scales:{x:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:9}},grid:{color:C.grid}},y:{ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}}}}
+});
+
+// 9. GENDER
+new Chart(document.getElementById('genderChart'),{
+  type:'bar',
+  data:{
+    labels:genderData.camps.map(c=>'#'+c),
+    datasets:[
+      {label:'Female', data:genderData.female,  backgroundColor:'rgba(239,68,68,0.5)',   borderColor:'#ef4444',borderWidth:2,borderRadius:3},
+      {label:'Male',   data:genderData.male,    backgroundColor:'rgba(0,212,255,0.4)',   borderColor:'#00d4ff',borderWidth:2,borderRadius:3},
+      {label:'Unknown',data:genderData.unknown, backgroundColor:'rgba(100,116,139,0.4)', borderColor:'#64748b',borderWidth:2,borderRadius:3},
+    ]
+  },
+  options:{...defOpts,scales:{x:{stacked:true,ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}},y:{stacked:true,ticks:{color:C.text2,font:{family:'IBM Plex Mono',size:10}},grid:{color:C.grid}}}}
+});
+
+// 10. PLATFORM DONUT
+new Chart(document.getElementById('platformChart'),{
+  type:'doughnut',
+  data:{
+    labels:platformData.map(d=>d.name),
+    datasets:[{data:platformData.map(d=>d.tx),backgroundColor:['rgba(0,212,255,0.5)','rgba(124,58,237,0.5)','rgba(16,185,129,0.5)','rgba(100,116,139,0.4)'],borderColor:['#00d4ff','#7c3aed','#10b981','#64748b'],borderWidth:2}]
+  },
+  options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom',labels:{color:C.text2,font:{family:'IBM Plex Mono',size:11},boxWidth:10}},tooltip:{...defOpts.plugins.tooltip,callbacks:{label:ctx=>` ${ctx.label}: ${ctx.raw.toLocaleString()} tx`}}}}
+});
+
+// TABLE
+let sortKey='npu';
+function retPill(r){
+  const rv=Math.min(r,100);
+  if(rv>=85) return `<span class="pill pill-green">${r.toFixed(1)}%</span>`;
+  if(rv>=70) return `<span class="pill pill-amber">${r.toFixed(1)}%</span>`;
+  return `<span class="pill pill-red">${r.toFixed(1)}%</span>`;
+}
+function effBadge(d){
+  const score=(Math.min(d.retention,100)/100)*Math.log10(d.gmv_per_user+1)-Math.log10(d.discount_per_npu+1)*0.3;
+  if(score>2.5) return '<span class="pill pill-green">⭐ Premium</span>';
+  if(score>1.8) return '<span class="pill pill-amber">✓ Good</span>';
+  return '<span class="pill pill-red">⚠ Review</span>';
+}
+function sortTable(key,btn){
+  sortKey=key;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  const sorted=[...campData].sort((a,b)=>{
+    if(sortKey==='npu') return b.npu-a.npu;
+    if(sortKey==='retention') return Math.min(b.retention,100)-Math.min(a.retention,100);
+    return b.gmv_per_user-a.gmv_per_user;
+  });
+  document.getElementById('campTableBody').innerHTML=sorted.map((d,i)=>`
+    <tr>
+      <td class="rank">${i+1}</td>
+      <td class="camp-id">#${d.id}</td>
+      <td class="highlight">${d.npu.toLocaleString()}</td>
+      <td>${d.tx.toLocaleString()}</td>
+      <td>${retPill(d.retention)}</td>
+      <td>${d.gmv_per_user>100000?'<span style="color:#10b981">'+d.gmv_per_user.toLocaleString()+'</span>':d.gmv_per_user.toLocaleString()}</td>
+      <td>${d.discount_per_npu.toLocaleString()}</td>
+      <td>${effBadge(d)}</td>
+    </tr>
+  `).join('');
+}
+sortTable('npu',null);
+</script>
+</body>
+</html>
